@@ -1,2 +1,3 @@
 ﻿SourceFile,TableName,URL
-service_company.csv,Card Holder,https://www.set.or.th/th/market/product/stock/quote/KAMART/factsheet
+indus_company.csv,FinanStateSubmit,https://www.set.or.th/th/market/product/stock/quote/TIPAK/factsheet
+indus_company.csv,Card Holder,https://www.set.or.th/th/market/product/stock/quote/GGC/factsheet
