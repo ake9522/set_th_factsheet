@@ -1,2 +1,3 @@
 ﻿SourceFile,TableName,URL
-indus_company.csv,FinanStateSubmit,https://www.set.or.th/th/market/product/stock/quote/TIPAK/factsheet
+fincial_company.csv,FinanStateSubmit,https://www.set.or.th/th/market/product/stock/quote/THREH/factsheet
+fincial_company.csv,Ratio,https://www.set.or.th/th/market/product/stock/quote/THREH/factsheet
