@@ -1,0 +1,76 @@
+name: Track Shareholder & Foreign History
+
+on:
+  # ทำงานอัตโนมัติทันทีเมื่อ Workflow หลัก (SET Factsheet Scraper) รันเสร็จสมบูรณ์
+  workflow_run:
+    workflows: ["SET Factsheet Scraper"]
+    types:
+      - completed
+
+  # สามารถกดสั่งรันเองได้ตลอดเวลาจากหน้า GitHub Actions
+  workflow_dispatch:
+    inputs:
+      scrape_date:
+        description: 'กำหนดวันที่เอง (YYYY-MM-DD) — เว้นว่างเพื่อใช้วันปัจจุบันเวลาไทย'
+        required: false
+        default: ''
+        type: string
+
+permissions:
+  contents: write
+
+concurrency:
+  group: track-shareholder-history
+  cancel-in-progress: false
+
+jobs:
+  append-history:
+    # รันเฉพาะเมื่อกดสั่งรันเอง หรือเมื่อ Workflow หลักจบแบบ success เท่านั้น
+    if: ${{ github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+          cache: 'pip'
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install pandas
+
+      - name: Append cleaned basic_content_1 to history table
+        env:
+          PYTHONUNBUFFERED: '1'
+        run: |
+          if [ -n "${{ inputs.scrape_date }}" ]; then
+            python track_shareholder_history.py --date "${{ inputs.scrape_date }}"
+          else
+            python track_shareholder_history.py
+          fi
+          ls -lh data_history/
+
+      - name: Commit and push history CSV
+        run: |
+          git config --local user.email "github-actions[bot]@users.noreply.github.com"
+          git config --local user.name "github-actions[bot]"
+
+          # ใช้ -f เพื่อให้เพิ่มไฟล์ได้แม้ .gitignore จะ ignore โฟลเดอร์ data_* ไว้
+          git add -f data_history/
+
+          if git diff --staged --quiet; then
+            echo "ℹ️ ไม่มีข้อมูลประวัติเปลี่ยนแปลง ข้ามการ commit"
+          else
+            TIMESTAMP=$(TZ=Asia/Bangkok date '+%Y-%m-%d %H:%M ICT')
+            git commit -m "chore: append shareholder & foreign holding history (${TIMESTAMP})"
+            git pull --rebase origin "${GITHUB_REF_NAME}" || true
+            git push
+          fi
