@@ -1,19 +1,20 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """
-SET Factsheet Data Transformer
-==============================
-อ่านไฟล์ข้อมูลดิบจากโฟลเดอร์ data_factsheet/ และ listedCompanies_th_TH.csv
-เพื่อจัดโครงสร้างใหม่เป็นตารางมาตรฐาน (Dimension & Fact Tables) ลงในโฟลเดอร์ data_tables/
-โดยจะลบโฟลเดอร์ data_tables/ เดิมทิ้งอัตโนมัติทุกครั้งที่รันใหม่
+SET Factsheet Data Transformer (Complete 30-Table Separation)
+===========================================================
+อ่านข้อมูลดิบจากโฟลเดอร์ data_factsheet/ และ listedCompanies_th_TH.csv
+แยกจัดโครงสร้างออกเป็นไฟล์ CSV แยกรายเรื่องตามทุก TableName ใน XPATH_MAPPINGS (30 ตาราง)
+ลงในโฟลเดอร์ data_tables/ โดยจะลบโฟลเดอร์ data_tables/ เดิมทิ้งอัตโนมัติทุกครั้งที่รันใหม่
 """
 
+import re
 import shutil
 import sys
 from pathlib import Path
 import pandas as pd
 
-# ให้แสดงผล UTF-8 และ flush log ทันที (รองรับทั้ง Local และ GitHub Actions)
+# ตั้งค่า UTF-8 และ flush log ทันที (รองรับทั้ง Local และ GitHub Actions)
 if hasattr(sys.stdout, "reconfigure"):
     try:
         sys.stdout.reconfigure(encoding="utf-8", line_buffering=True)
@@ -21,7 +22,7 @@ if hasattr(sys.stdout, "reconfigure"):
         pass
 
 # ==========================================
-# CONFIGURATION (อ้างอิงตำแหน่งไฟล์สคริปต์เหมือน set.py)
+# CONFIGURATION
 # ==========================================
 BASE_DIR = Path(__file__).resolve().parent
 INPUT_DIR = BASE_DIR / "data_factsheet"
@@ -40,9 +41,64 @@ SECTOR_FILES = [
     "na_company.csv",
 ]
 
+# กำหนดรูปแบบและชื่อไฟล์ปลายทางสำหรับทุก TableName ใน XPATH_MAPPINGS (ครบทั้ง 30 รายการ)
+# ประเภท:
+#   - "text_single" : ข้อความเดี่ยวต่อบริษัท (Symbol, Content)
+#   - "text_multi"  : ข้อความหลายกล่องย่อยต่อบริษัท (Symbol, ItemIndex, FieldLabel, FieldValue, Content)
+#   - "annual_rpt"  : ลิงก์รายงานประจำปี (Symbol, AnnualReportURL)
+#   - "news"        : ข้อความข่าวและลิงก์ข่าว (Symbol, NewsText, NewsURL)
+#   - "table_long"  : ตาราง HTML ที่หัวคอลัมน์เป็นงวดเวลา/วันที่ แปลงเป็น Long Format (Symbol, Item, Period, Value)
+#   - "table_wide"  : ตาราง HTML ที่คอลัมน์เป็นฟิลด์คงที่ คงรูปแบบ Wide Format ตามหัวตารางจริง
+TABLE_SPECS: dict[str, tuple[str, str]] = {
+    # กลุ่มข้อมูล Text เดี่ยว
+    "Name": ("name.csv", "text_single"),
+    "Last Update": ("last_update.csv", "text_single"),
+    "Company Info": ("company_info.csv", "text_single"),
+    "Basic Information": ("basic_information.csv", "text_single"),
+    "Nature Business": ("nature_business.csv", "text_single"),
+    "Dividend Policy": ("dividend_policy.csv", "text_single"),
+    "Auditor": ("auditor.csv", "text_single"),
+
+    # กลุ่มข้อมูล Text หลายรายการย่อยต่อบริษัท
+    "Basic Content 1": ("basic_content_1.csv", "text_multi"),
+    "Basic Content 2": ("basic_content_2.csv", "text_multi"),
+    "Card Minimal Left": ("card_minimal_left.csv", "text_multi"),
+    "Card Minimal Right": ("card_minimal_right.csv", "text_multi"),
+
+    # กลุ่มลิงก์และข่าว
+    "Annual Report": ("annual_report.csv", "annual_rpt"),
+    "News Wrapper": ("news_wrapper.csv", "news"),
+
+    # กลุ่มตาราง HTML แบบ Wide Format (คอลัมน์คงที่ตามหัวตาราง)
+    "Card Holder": ("card_holder.csv", "table_wide"),
+    "Card Board": ("card_board.csv", "table_wide"),
+    "Adjust Price": ("adjust_price.csv", "table_wide"),
+    "Return": ("return.csv", "table_wide"),
+    "Dividend": ("dividend.csv", "table_wide"),
+    "FinanStateSubmit": ("finan_state_submit.csv", "table_wide"),
+    "Cap": ("cap.csv", "table_wide"),
+    "Sign": ("sign.csv", "table_wide"),
+    "Oth": ("oth.csv", "table_wide"),
+    "Alert": ("alert.csv", "table_wide"),
+
+    # กลุ่มตาราง HTML แบบ Long Format (หัวคอลัมน์เป็นงวดบัญชี/วันที่)
+    "Stat": ("stat.csv", "table_long"),
+    "BS": ("bs.csv", "table_long"),
+    "PL": ("pl.csv", "table_long"),
+    "CF": ("cf.csv", "table_long"),
+    "Ratio": ("ratio.csv", "table_long"),
+    "Change": ("change.csv", "table_long"),
+    "Cycle": ("cycle.csv", "table_long"),
+}
+
+
+# ==========================================
+# HELPER FUNCTIONS
+# ==========================================
+
 
 def setup_output_directory() -> None:
-    """ลบโฟลเดอร์ปลายทางเดิมทิ้งทั้งหมดและสร้างใหม่"""
+    """ลบโฟลเดอร์ปลายทางเดิมทิ้งทั้งหมดอัตโนมัติและสร้างใหม่"""
     if OUTPUT_DIR.exists():
         shutil.rmtree(OUTPUT_DIR)
         print(f"🗑️ ลบโฟลเดอร์เดิม {OUTPUT_DIR} เรียบร้อยแล้ว")
@@ -56,16 +112,39 @@ def extract_symbol(url: str) -> str:
     return parts[-2] if len(parts) >= 2 else ""
 
 
+def to_snake_case(name: str) -> str:
+    """แปลงชื่อ TableName เป็นชื่อไฟล์ snake_case กรณีมี TableName ใหม่เพิ่มในอนาคต"""
+    s = re.sub(r"([a-z0-9])([A-Z])", r"\1_\2", name.strip())
+    s = re.sub(r"[^a-zA-Z0-9]+", "_", s).strip("_").lower()
+    return s or "unknown_table"
+
+
+def clean_cell(val) -> str:
+    """ทำความสะอาดค่าในเซลล์ให้เป็น string ที่พร้อมใช้งาน"""
+    if val is None or pd.isna(val):
+        return ""
+    s = str(val).strip()
+    return "" if s.lower() == "nan" else s
+
+
 def load_all_raw_data() -> pd.DataFrame:
-    """รวมไฟล์ CSV ทุก Sector เข้าด้วยกันและเติมคอลัมน์ Symbol"""
+    """รวมไฟล์ CSV ทุก Sector (หรือ single_company.csv กรณี Test Mode) และเติมคอลัมน์ Symbol"""
     dfs = []
     for filename in SECTOR_FILES:
         file_path = INPUT_DIR / filename
-        if not file_path.exists():
-            continue
-        df = pd.read_csv(file_path, dtype=str, encoding="utf-8-sig", low_memory=False)
+        if file_path.exists():
+            df = pd.read_csv(file_path, dtype=str, encoding="utf-8-sig", low_memory=False)
+            df.columns = df.columns.astype(str).str.strip()
+            df["SourceSectorFile"] = filename.replace("_company.csv", "").upper()
+            dfs.append(df)
+
+    # รองรับกรณีรันทดสอบด้วย --test-stocks ซึ่งสร้าง single_company.csv
+    if not dfs and (INPUT_DIR / "single_company.csv").exists():
+        df = pd.read_csv(
+            INPUT_DIR / "single_company.csv", dtype=str, encoding="utf-8-sig", low_memory=False
+        )
         df.columns = df.columns.astype(str).str.strip()
-        df["SourceSectorFile"] = filename.replace("_company.csv", "").upper()
+        df["SourceSectorFile"] = "SINGLE"
         dfs.append(df)
 
     if not dfs:
@@ -78,172 +157,223 @@ def load_all_raw_data() -> pd.DataFrame:
     return raw_df
 
 
-def build_dim_company(raw_df: pd.DataFrame) -> pd.DataFrame:
-    """1. สร้างตาราง Master ข้อมูลบริษัท (รวม Master List + ข้อมูล Text จาก Factsheet)"""
-    text_tables = [
-        "Name",
-        "Last Update",
-        "Company Info",
-        "Basic Information",
-        "Nature Business",
-        "Dividend Policy",
-        "Auditor",
-        "Annual Report",
-    ]
-    sub = raw_df[raw_df["TableName"].isin(text_tables)].copy()
+def export_master_listed_companies() -> None:
+    """คัดลอกและจัดรูปแบบไฟล์รายชื่อหลักทรัพย์ตั้งต้นแยกไว้ต่างหาก"""
+    if not MASTER_CSV.exists():
+        return
+    master = pd.read_csv(MASTER_CSV, dtype=str, encoding="utf-8-sig", low_memory=False)
+    master.columns = master.columns.astype(str).str.strip()
+    if "หลักทรัพย์" in master.columns:
+        master = master.rename(columns={"หลักทรัพย์": "Symbol"})
+        master["Symbol"] = master["Symbol"].astype(str).str.strip()
+    out_path = OUTPUT_DIR / "listed_companies.csv"
+    master.to_csv(out_path, index=False, encoding="utf-8-sig")
+    print(f"💾 listed_companies.csv: {len(master):,} แถว")
 
-    if sub.empty or "Column1" not in sub.columns:
-        pivoted = pd.DataFrame(columns=["Symbol"])
-    else:
-        pivoted = (
-            sub.dropna(subset=["Column1"])
-            .groupby(["Symbol", "TableName"], as_index=False)["Column1"]
-            .agg(
-                lambda s: " | ".join(
-                    dict.fromkeys(
-                        v.strip()
-                        for v in s
-                        if str(v).strip() and str(v).lower() != "nan"
-                    )
+
+# ==========================================
+# PARSERS BY DATA TYPE
+# ==========================================
+
+
+def parse_text_single(sub: pd.DataFrame) -> pd.DataFrame:
+    """แปลงข้อมูลประเภทข้อความเดี่ยวต่อบริษัท (Symbol, Content)"""
+    records = []
+    if not sub.empty and "Column1" in sub.columns:
+        for symbol, group in sub.groupby("Symbol", sort=False):
+            texts = [
+                clean_cell(v)
+                for v in group["Column1"]
+                if clean_cell(v) and clean_cell(v) != "ไม่มีข้อมูล"
+            ]
+            # ตัดข้อความซ้ำแต่รักษาลำดับ
+            unique_texts = list(dict.fromkeys(texts))
+            if unique_texts:
+                records.append({"Symbol": symbol, "Content": "\n".join(unique_texts)})
+    return pd.DataFrame(records, columns=["Symbol", "Content"])
+
+
+def parse_text_multi(sub: pd.DataFrame) -> pd.DataFrame:
+    """แปลงข้อมูลประเภทกล่องข้อความย่อยหลายรายการต่อบริษัท"""
+    records = []
+    if not sub.empty and "Column1" in sub.columns:
+        for symbol, group in sub.groupby("Symbol", sort=False):
+            idx = 0
+            for _, row in group.iterrows():
+                text = clean_cell(row.get("Column1"))
+                if not text or text == "ไม่มีข้อมูล":
+                    continue
+                idx += 1
+                lines = [ln.strip() for ln in text.splitlines() if ln.strip()]
+                field_label = lines[0] if len(lines) >= 2 else ""
+                field_value = " ".join(lines[1:]) if len(lines) >= 2 else text
+                records.append(
+                    {
+                        "Symbol": symbol,
+                        "ItemIndex": idx,
+                        "FieldLabel": field_label,
+                        "FieldValue": field_value,
+                        "Content": text,
+                    }
                 )
-            )
-            .pivot(index="Symbol", columns="TableName", values="Column1")
-            .reset_index()
-        )
-        pivoted.columns.name = None
-
-    # เชื่อมกับ Master List ตั้งต้น
-    if MASTER_CSV.exists():
-        master = pd.read_csv(MASTER_CSV, dtype=str, encoding="utf-8-sig", low_memory=False)
-        master.columns = master.columns.astype(str).str.strip()
-        if "หลักทรัพย์" in master.columns:
-            master = master.rename(columns={"หลักทรัพย์": "Symbol"})
-            master["Symbol"] = master["Symbol"].astype(str).str.strip()
-            pivoted = pd.merge(master, pivoted, on="Symbol", how="outer")
-
-    return pivoted
+    return pd.DataFrame(
+        records, columns=["Symbol", "ItemIndex", "FieldLabel", "FieldValue", "Content"]
+    )
 
 
-def parse_html_table_group(
-    raw_df: pd.DataFrame, table_names: list[str], unpivot: bool = True
-) -> pd.DataFrame:
-    """2. แปลงกลุ่ม TableName ที่มาจาก HTML <table> โดยจับคู่ Header รายบริษัทก่อนรวมตาราง"""
-    sub = raw_df[raw_df["TableName"].isin(table_names)].copy()
-    col_names = [c for c in sub.columns if c.startswith("Column")]
+def parse_annual_report(sub: pd.DataFrame) -> pd.DataFrame:
+    """แปลงลิงก์รายงานประจำปี (รองรับหลายปีต่อบริษัท)"""
     records = []
-
-    for (symbol, table_name), group in sub.groupby(["Symbol", "TableName"], sort=False):
-        if group.empty:
-            continue
-
-        first_val = str(group.iloc[0].get("Column1", "")).strip()
-        third_val = str(group.iloc[0].get("Column3", "")).strip()
-        if first_val in ("ไม่มีข้อมูล", "nan", "") and third_val in ("ไม่มีข้อมูล", "nan", ""):
-            continue
-
-        # แถวแรกของแต่ละบริษัทคือ Header จริงของตารางนั้น
-        header_row = group.iloc[0]
-        headers = []
-        valid_cols = []
-        for c in col_names:
-            h_val = str(header_row.get(c, "")).strip()
-            if h_val and h_val.lower() != "nan":
-                headers.append(h_val)
-                valid_cols.append(c)
-
-        if not valid_cols:
-            continue
-
-        data_rows = group.iloc[1:]
-        for _, row in data_rows.iterrows():
-            values = [str(row.get(c, "")).strip() for c in valid_cols]
-            if values == headers or all(v in ("", "nan", "ไม่มีข้อมูล") for v in values):
-                continue
-
-            if unpivot and len(headers) >= 2:
-                item_name = values[0]
-                for col_header, cell_val in zip(headers[1:], values[1:]):
-                    records.append(
-                        {
-                            "Symbol": symbol,
-                            "TableName": table_name,
-                            "Item": item_name,
-                            "Period_Or_Metric": col_header,
-                            "Value": None if cell_val.lower() == "nan" else cell_val,
-                        }
-                    )
-            else:
-                row_dict = {"Symbol": symbol, "TableName": table_name}
-                for col_header, cell_val in zip(headers, values):
-                    row_dict[col_header] = None if cell_val.lower() == "nan" else cell_val
-                records.append(row_dict)
-
-    if not records and unpivot:
-        return pd.DataFrame(
-            columns=["Symbol", "TableName", "Item", "Period_Or_Metric", "Value"]
-        )
-    return pd.DataFrame(records)
+    if not sub.empty and "Column1" in sub.columns:
+        for _, row in sub.iterrows():
+            link = clean_cell(row.get("Column1"))
+            if link and link != "ไม่มีข้อมูล":
+                records.append({"Symbol": row["Symbol"], "AnnualReportURL": link})
+    return pd.DataFrame(records, columns=["Symbol", "AnnualReportURL"]).drop_duplicates()
 
 
-def build_fact_news(raw_df: pd.DataFrame) -> pd.DataFrame:
-    """3. แยกข่าวและลิงก์ข่าวออกมาเป็นตารางเฉพาะ"""
-    sub = raw_df[raw_df["TableName"] == "News Wrapper"].copy()
+def parse_news(sub: pd.DataFrame) -> pd.DataFrame:
+    """แปลงข้อความข่าวและแยก URL ข่าวออกเป็นรายแถว"""
     records = []
-    for _, row in sub.iterrows():
-        symbol = row["Symbol"]
-        text = str(row.get("Column1", "")).strip()
-        links = [
-            u.strip()
-            for u in str(row.get("Column2", "")).split("\n")
-            if u.strip() and u.strip().lower() != "nan"
-        ]
-        if links:
-            for link in links:
-                records.append({"Symbol": symbol, "NewsText": text, "NewsURL": link})
-        elif text and text.lower() != "nan":
-            records.append({"Symbol": symbol, "NewsText": text, "NewsURL": None})
-
+    if not sub.empty and "Column1" in sub.columns:
+        for _, row in sub.iterrows():
+            symbol = row["Symbol"]
+            text = clean_cell(row.get("Column1"))
+            raw_links = clean_cell(row.get("Column2"))
+            links = [u.strip() for u in raw_links.split("\n") if u.strip()]
+            if links:
+                for link in links:
+                    records.append({"Symbol": symbol, "NewsText": text, "NewsURL": link})
+            elif text and text != "ไม่มีข้อมูล":
+                records.append({"Symbol": symbol, "NewsText": text, "NewsURL": None})
     return pd.DataFrame(
         records, columns=["Symbol", "NewsText", "NewsURL"]
     ).drop_duplicates()
 
 
+def parse_html_table(sub: pd.DataFrame, unpivot: bool) -> pd.DataFrame:
+    """แปลงข้อมูลจาก HTML <table> รายตัวอักษรย่อหุ้น (รองรับทั้ง Long และ Wide Format)"""
+    col_names = [c for c in sub.columns if c.startswith("Column")]
+    records = []
+
+    if not sub.empty and col_names:
+        for symbol, group in sub.groupby("Symbol", sort=False):
+            if group.empty:
+                continue
+
+            # กรณีไม่มี <table> ในหน้าเว็บ (เช่น มีข้อความ "ไม่มีข้อมูล" หรือข้อความแจ้งเตือนเพียง 1 แถว)
+            if len(group) == 1:
+                first_val = clean_cell(group.iloc[0].get("Column1"))
+                second_val = clean_cell(group.iloc[0].get("Column2"))
+                if not second_val:
+                    if first_val and first_val != "ไม่มีข้อมูล" and not unpivot:
+                        records.append({"Symbol": symbol, "Note_Text": first_val})
+                    continue
+
+            # แถวแรกของแต่ละบริษัทคือ Header จริงของตารางนั้น
+            header_row = group.iloc[0]
+            headers = []
+            valid_cols = []
+            for idx, c in enumerate(col_names):
+                h_val = clean_cell(header_row.get(c))
+                if h_val:
+                    if h_val.startswith("Unnamed:") or h_val == str(idx):
+                        h_val = "Item" if idx == 0 else f"Col_{idx}"
+                    headers.append(h_val)
+                    valid_cols.append(c)
+
+            if not valid_cols:
+                continue
+
+            data_rows = group.iloc[1:]
+            for _, row in data_rows.iterrows():
+                values = [clean_cell(row.get(c)) for c in valid_cols]
+                # ข้ามแถวที่ไม่มีข้อมูลหรือแถว Header ซ้ำ
+                if values == headers or all(v in ("", "ไม่มีข้อมูล") for v in values):
+                    continue
+
+                if unpivot and len(headers) >= 2:
+                    item_name = values[0]
+                    for col_header, cell_val in zip(headers[1:], values[1:]):
+                        records.append(
+                            {
+                                "Symbol": symbol,
+                                "Item": item_name,
+                                "Period": col_header,
+                                "Value": cell_val if cell_val != "" else None,
+                            }
+                        )
+                else:
+                    row_dict = {"Symbol": symbol}
+                    for col_header, cell_val in zip(headers, values):
+                        # ป้องกันชื่อคอลัมน์ซ้ำกันในตารางเดียวกัน
+                        col_key = col_header
+                        suffix = 2
+                        while col_key in row_dict:
+                            col_key = f"{col_header}_{suffix}"
+                            suffix += 1
+                        row_dict[col_key] = cell_val if cell_val != "" else None
+                    records.append(row_dict)
+
+    if not records:
+        if unpivot:
+            return pd.DataFrame(columns=["Symbol", "Item", "Period", "Value"])
+        return pd.DataFrame(columns=["Symbol"])
+
+    return pd.DataFrame(records)
+
+
+# ==========================================
+# MAIN EXECUTION
+# ==========================================
+
+
+def process_single_table(raw_df: pd.DataFrame, table_name: str, filename: str, mode: str) -> None:
+    """ประมวลผลและบันทึก 1 TableName ลง 1 ไฟล์ CSV"""
+    sub = raw_df[raw_df["TableName"] == table_name].copy()
+
+    if mode == "text_single":
+        df_out = parse_text_single(sub)
+    elif mode == "text_multi":
+        df_out = parse_text_multi(sub)
+    elif mode == "annual_rpt":
+        df_out = parse_annual_report(sub)
+    elif mode == "news":
+        df_out = parse_news(sub)
+    elif mode == "table_long":
+        df_out = parse_html_table(sub, unpivot=True)
+    elif mode == "table_wide":
+        df_out = parse_html_table(sub, unpivot=False)
+    else:
+        raise ValueError(f"ไม่รู้จักโหมดการแปลงข้อมูล: {mode}")
+
+    out_path = OUTPUT_DIR / filename
+    df_out.to_csv(out_path, index=False, encoding="utf-8-sig")
+    print(f"💾 [{table_name:<18}] -> {filename:<26} ({len(df_out):,} แถว)")
+
+
 def main() -> None:
-    print("🔄 เริ่มประมวลผลจัดโครงสร้างตาราง (Transform)...")
+    print("🔄 เริ่มประมวลผลจัดโครงสร้างตารางแยกครบทุก TableName...")
     setup_output_directory()
     raw_df = load_all_raw_data()
 
-    # 1. ตารางข้อมูลบริษัท (Master Dimension)
-    dim_company = build_dim_company(raw_df)
-    dim_company.to_csv(OUTPUT_DIR / "dim_company.csv", index=False, encoding="utf-8-sig")
-    print(f"💾 dim_company.csv: {len(dim_company):,} แถว")
+    # 1. บันทึกไฟล์รายชื่อหลักทรัพย์ตั้งต้นแยกไว้ต่างหาก
+    export_master_listed_companies()
 
-    # 2. ตารางงบการเงินและอัตราส่วนสำคัญ (Long Format เพื่อป้องกันงวดบัญชีไม่ตรงกัน)
-    fin_tables = ["BS", "PL", "CF", "Ratio", "Change", "Cycle"]
-    fact_financials = parse_html_table_group(raw_df, fin_tables, unpivot=True)
-    fact_financials.to_csv(
-        OUTPUT_DIR / "fact_financials.csv", index=False, encoding="utf-8-sig"
-    )
-    print(f"💾 fact_financials.csv: {len(fact_financials):,} แถว")
+    # 2. ประมวลผลทั้ง 30 TableName ตามลำดับใน TABLE_SPECS
+    for table_name, (filename, mode) in TABLE_SPECS.items():
+        process_single_table(raw_df, table_name, filename, mode)
 
-    # 3. ตารางผู้ถือหุ้นรายใหญ่ กรรมการ เงินปันผล และสถิติตลาด (Wide Format)
-    table_outputs = [
-        (["Card Holder"], "dim_shareholders.csv"),
-        (["Card Board"], "dim_board.csv"),
-        (["Dividend"], "fact_dividends.csv"),
-        (["Stat", "Return", "Adjust Price"], "fact_market_stats.csv"),
+    # 3. Fallback: หากในอนาคตเพิ่ม XPath ใหม่ใน set.py จะถูกแยกไฟล์ให้อัตโนมัติด้วย
+    extra_tables = [
+        t for t in raw_df["TableName"].dropna().unique() if t and t not in TABLE_SPECS
     ]
-    for tbl_names, out_name in table_outputs:
-        df_tbl = parse_html_table_group(raw_df, tbl_names, unpivot=False)
-        df_tbl.to_csv(OUTPUT_DIR / out_name, index=False, encoding="utf-8-sig")
-        print(f"💾 {out_name}: {len(df_tbl):,} แถว")
+    for table_name in extra_tables:
+        filename = f"{to_snake_case(table_name)}.csv"
+        process_single_table(raw_df, table_name, filename, "table_wide")
 
-    # 4. ตารางข่าว
-    fact_news = build_fact_news(raw_df)
-    fact_news.to_csv(OUTPUT_DIR / "fact_news.csv", index=False, encoding="utf-8-sig")
-    print(f"💾 fact_news.csv: {len(fact_news):,} แถว")
-
-    print("✨ จัดโครงสร้างตารางเสร็จสมบูรณ์")
+    total_files = len(list(OUTPUT_DIR.glob("*.csv")))
+    print(f"\n✨ เสร็จสมบูรณ์! สร้างไฟล์แยกเรื่องทั้งหมด {total_files} ไฟล์ใน {OUTPUT_DIR}")
 
 
 if __name__ == "__main__":
