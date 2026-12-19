@@ -1,36 +1,36 @@
 ﻿Symbol,Item,Col_1
-BR,Other Action,-
 BRR,Other Action,-
-KASET,Other Action,-
+BR,Other Action,-
 NER,Other Action,-
 OKJ,Market Surveillance Measures List,06 ต.ค. 2569 - 26 ต.ค. 2569
 PPPM,Other Action,-
 XBIO,Other Action,-
+KASET,Other Action,-
 ECF,Investor Alert,-
 ECF,Other Action,-
 HPT,Investor Alert,-
 MGI,Other Action,-
 TSR,Investor Alert,-
 BTC,Other Action,-
-KKP,Other Action,-
 CGH,Other Action,-
+KKP,Other Action,-
 CEN,Other Action,-
 CHO,Investor Alert,-
 CHO,Other Action,-
 CITY,Investor Alert,-
 INGRS,Investor Alert,-
+SAM,Investor Alert,-
 SFLEX,Other Action,-
 MILL,Investor Alert,-
-SAM,Investor Alert,-
 A5,Other Action,-
 BC,Other Action,-
 J,Other Action,-
+META,Investor Alert,-
 PF,Investor Alert,-
 PROS,Other Action,-
 TEAMG,Other Action,-
 TTCL,Investor Alert,-
 WIIK,Other Action,-
-META,Investor Alert,-
 BIOTEC,Other Action,-
 SKE,Other Action,-
 TGE,Other Action,-
@@ -41,12 +41,13 @@ IROYAL,Other Action,-
 IMH,Other Action,-
 K,Other Action,-
 KGEN,Other Action,-
+MVP,Investor Alert,-
+ROH,Investor Alert,-
+SPTX,Investor Alert,-
+VIH,Other Action,-
 PEER,Investor Alert,-
 PEER,Other Action,-
-ROH,Investor Alert,-
-VIH,Other Action,-
-SPTX,Investor Alert,-
-MVP,Investor Alert,-
+WSOL,Investor Alert,-
 BE8,Other Action,-
 CCET,Market Surveillance Measures List,26 พ.ค. 2569 - 15 มิ.ย. 2569
 DELTA,Market Surveillance Measures List,16 เม.ย. 2569 - 30 เม.ย. 2569
@@ -54,6 +55,6 @@ HANA,Market Surveillance Measures List,24 ส.ค. 2569 - 11 ก.ย. 2569
 ITEL,Other Action,-
 JTS,Cash Balance ระดับ C,09 ก.ค. 2569 - 21 ก.ค. 2569
 PROEN,Other Action,-
-SAMTEL,Other Action,-
 SMT,Market Surveillance Measures List,12 ต.ค. 2569 - 30 ต.ค. 2569
 TWZ,Other Action,-
+SAMTEL,Other Action,-
