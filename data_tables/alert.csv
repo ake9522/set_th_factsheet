@@ -9,8 +9,8 @@ XBIO,Other Action,-
 ECF,Investor Alert,-
 ECF,Other Action,-
 HPT,Investor Alert,-
-MGI,Other Action,-
 TSR,Investor Alert,-
+MGI,Other Action,-
 BTC,Other Action,-
 CGH,Other Action,-
 KKP,Other Action,-
@@ -21,7 +21,6 @@ CITY,Investor Alert,-
 INGRS,Investor Alert,-
 MILL,Investor Alert,-
 SAM,Investor Alert,-
-SFLEX,Other Action,-
 A5,Other Action,-
 BC,Other Action,-
 J,Other Action,-
@@ -36,8 +35,6 @@ SKE,Other Action,-
 TGE,Other Action,-
 B,Other Action,-
 GRAND,Investor Alert,-
-IMH,Other Action,-
-IROYAL,Other Action,-
 K,Other Action,-
 KGEN,Other Action,-
 MVP,Investor Alert,-
@@ -46,15 +43,17 @@ PEER,Other Action,-
 ROH,Investor Alert,-
 SPTX,Investor Alert,-
 VIH,Other Action,-
-WSOL,Investor Alert,-
 BTS,Other Action,-
+IROYAL,Other Action,-
+IMH,Other Action,-
+WSOL,Investor Alert,-
 BE8,Other Action,-
-CCET,Market Surveillance Measures List,26 พ.ค. 2569 - 15 มิ.ย. 2569
 DELTA,Market Surveillance Measures List,16 เม.ย. 2569 - 30 เม.ย. 2569
 HANA,Market Surveillance Measures List,24 ส.ค. 2569 - 11 ก.ย. 2569
 ITEL,Other Action,-
 JTS,Cash Balance ระดับ C,09 ก.ค. 2569 - 21 ก.ค. 2569
-PROEN,Other Action,-
 SAMTEL,Other Action,-
 SMT,Market Surveillance Measures List,12 ต.ค. 2569 - 30 ต.ค. 2569
 TWZ,Other Action,-
+CCET,Market Surveillance Measures List,26 พ.ค. 2569 - 15 มิ.ย. 2569
+PROEN,Other Action,-
