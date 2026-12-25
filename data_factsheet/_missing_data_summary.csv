@@ -1,2 +1,4 @@
 ﻿SourceFile,TableName,URL
-propcon_company.csv,MISSING_URL,https://www.set.or.th/th/market/product/stock/quote/GROREIT/factsheet
+fincial_company.csv,FinanStateSubmit,https://www.set.or.th/th/market/product/stock/quote/FINNO/factsheet
+fincial_company.csv,FinanStateSubmit,https://www.set.or.th/th/market/product/stock/quote/THREH/factsheet
+fincial_company.csv,Ratio,https://www.set.or.th/th/market/product/stock/quote/THREH/factsheet
